@@ -5,14 +5,13 @@ namespace TmsApi.Entities;
 public class Course
 {
     public int Id { get; set; }
-    public string Title { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
     
-    // Add this line back to satisfy your Program.cs seeding logic
-    public int Capacity { get; set; }
-
-    // Required for Exercise 6 (Migration) and Exercise 9 (Bulk Archive & Soft Delete)
-    public bool IsArchived { get; set; }
+    // Ensure this property name is written exactly as MaxCapacity
+    public int MaxCapacity { get; set; }
+    
+    public bool IsArchived { get; set; } 
 
     // Navigation Properties
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();

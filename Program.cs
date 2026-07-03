@@ -4,25 +4,29 @@ using Microsoft.EntityFrameworkCore;
 using TmsApi.Entities;
 using TmsApi.Data;
 using TmsApi;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Configure database contexts and raw query logging
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TmsDatabase"))
-        .LogTo(Console.WriteLine, LogLevel.Information) // Logs SQL to the console
-        .EnableSensitiveDataLogging());                // Displays raw parameter values
+        .LogTo(Console.WriteLine, LogLevel.Information) 
+        .EnableSensitiveDataLogging());                
 
-// =========================================================================
-// 1. SERVICE REGISTRATION (Dependency Injection)
-//builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 builder.Services.AddControllers();
 
-// Register the strict security services required by the runtime pipeline
+// Register framework fallback authentication constraints
 builder.Services.AddAuthentication("Training")
     .AddScheme<AuthenticationSchemeOptions, TrainingAuthHandler>("Training", null);
 builder.Services.AddAuthorization();
 
-// Register TmsDbContext scoped for incoming HTTP requests
-builder.Services.AddDbContext<TmsDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("TmsDatabase")));
+// =========================================================================
+// 1. SERVICE REGISTRATION (Fully Qualified Explicit Paths)
+// =========================================================================
+// Register application service layer dependencies explicitly via the working Data.Services path
+builder.Services.AddScoped<TmsApi.Data.Services.ICourseService, TmsApi.Data.Services.CourseService>();
+builder.Services.AddScoped<TmsApi.Data.Services.IEnrollmentService, TmsApi.Data.Services.EnrollmentService>();
+
 
 var app = builder.Build();
 
@@ -31,8 +35,7 @@ var app = builder.Build();
 // =========================================================================
 app.UseMiddleware<RequestLoggingMiddleware>();
 
-// Standard framework behaviors follow
-app.UseExceptionHandler("/error"); // For Session 3 ProblemDetails integration
+app.UseExceptionHandler("/error"); 
 app.UseHttpsRedirection();
 
 app.UseRouting();
@@ -47,26 +50,27 @@ app.UseAuthorization();
 // =========================================================================
 app.MapControllers();
 
-// Secured placeholder endpoint for Session 1 evaluation
+// Secured testing verification placeholder endpoint for Session 1 evaluation
 app.MapGet("/api/assessments/results", () => Results.Ok(new
 {
     courseCode = "CS-101",
     studentId = "S-001",
     letterGrade = "A"
 }))
-.RequireAuthorization(); // Instantly turns away anonymous calls with a 401 response
-// Seed test data at startup
+.RequireAuthorization(); 
+
+// Automated seed test data operation layer at system startup
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
     
-    // Applies any pending migrations and ensures the database exists
+    // Applies any pending schema migrations and guarantees database instance state existence
     context.Database.Migrate(); 
 
-    // Check if the database is already seeded
+    // Check if the system repository requires initial seed data records
     if (!context.Students.Any())
     {
-        // 1. Define the collection of Students
+        // 1. Define the collection of Student baseline records
         var students = new List<Student>
         {
             new() { RegistrationNumber = "TMS-2026-0001", Name = "Alice Smith", GPA = 3.8m, IsActive = true },
@@ -77,19 +81,19 @@ using (var scope = app.Services.CreateScope())
         };
         context.Students.AddRange(students);
 
-        // 2. Define the collection of Courses
+        // 2. Define the collection of Course validation models mapped to MaxCapacity 
         var courses = new List<Course>
         {
-            new() { Code = "CS-101", Title = "Introduction to Computer Science", Capacity = 30 },
-            new() { Code = "CS-201", Title = "Data Structures and Algorithms", Capacity = 25 },
-            new() { Code = "MAT-101", Title = "Calculus I", Capacity = 40 }
+            new Course { Code = "CSE-101", Title = "Introduction to Computer Science", MaxCapacity = 50 },
+            new Course { Code = "MAT-201", Title = "Advanced Calculus", MaxCapacity = 40 },
+            new Course { Code = "ENG-102", Title = "Technical Writing", MaxCapacity = 30 }
         };
         context.Courses.AddRange(courses);
         
         // Save first to push rows to PostgreSQL and populate the database-generated Identity IDs
         context.SaveChanges(); 
 
-        // 3. Define the collection of Enrollments using tracked index references
+        // 3. Define the collection of Enrollment linkages using the newly synchronized ID tracking slots
         var enrollments = new List<Enrollment>
         {
             new() { StudentId = students[0].Id, CourseId = courses[0].Id, Grade = 4.0m },
@@ -99,8 +103,9 @@ using (var scope = app.Services.CreateScope())
         };
         context.Enrollments.AddRange(enrollments);
         
-        // Final save to insert relationships
+        // Final structural commit save to link relationships perfectly
         context.SaveChanges();
     }
 }
+
 app.Run();
