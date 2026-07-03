@@ -26,6 +26,7 @@ C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\Mono.TextTemplating.dll
 C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\Newtonsoft.Json.dll
 C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\Npgsql.dll
 C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\Npgsql.EntityFrameworkCore.PostgreSQL.dll
+C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\Scalar.AspNetCore.dll
 C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\System.CodeDom.dll
 C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\System.Composition.AttributedModel.dll
 C:\Users\abay\Documents\Tms-Api\bin\Debug\net10.0\System.Composition.Convention.dll

@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using TmsApi.Entities;
 using TmsApi.Data;
 using TmsApi;
+using TmsApi.Persistence; // Points to your DataSeeder namespace
+using Scalar.AspNetCore; 
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,7 +15,18 @@ builder.Services.AddDbContext<TmsDbContext>(options =>
         .LogTo(Console.WriteLine, LogLevel.Information) 
         .EnableSensitiveDataLogging());                
 
-builder.Services.AddControllers();
+// =========================================================================
+// MODULE 6 SESSION 2: GLOBAL ACTION FILTER INTEGRATION
+// =========================================================================
+// Registered globally so that cross-cutting logger tracking is automatically executed
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<TmsApi.Filters.AuditLogFilter>();
+});
+
+// Module 6 Required: Validation and Business Rule Error handling services
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
 
 // Register framework fallback authentication constraints
 builder.Services.AddAuthentication("Training")
@@ -23,10 +36,8 @@ builder.Services.AddAuthorization();
 // =========================================================================
 // 1. SERVICE REGISTRATION (Fully Qualified Explicit Paths)
 // =========================================================================
-// Register application service layer dependencies explicitly via the working Data.Services path
 builder.Services.AddScoped<TmsApi.Data.Services.ICourseService, TmsApi.Data.Services.CourseService>();
 builder.Services.AddScoped<TmsApi.Data.Services.IEnrollmentService, TmsApi.Data.Services.EnrollmentService>();
-
 
 var app = builder.Build();
 
@@ -35,20 +46,30 @@ var app = builder.Build();
 // =========================================================================
 app.UseMiddleware<RequestLoggingMiddleware>();
 
-app.UseExceptionHandler("/error"); 
-app.UseHttpsRedirection();
+// Module 6 Required: Intercepts unhandled exceptions and converts them to clean ProblemDetails JSON
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
+app.UseHttpsRedirection();
 app.UseRouting();
 
-// Security MUST intercept requests right after routing matches them, 
-// and ALWAYS before endpoints run!
+// Security MUST intercept requests right after routing matches them, and ALWAYS before endpoints run
 app.UseAuthentication();
 app.UseAuthorization();
 
 // =========================================================================
 // 3. ENDPOINT DEFINITIONS
 // =========================================================================
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();
+}
+
 app.MapControllers();
+
+// Anonymous test endpoint to instantly verify the API is listening without authorization blockers
+app.MapGet("/api/test", () => Results.Ok("API configuration is working perfectly!"));
 
 // Secured testing verification placeholder endpoint for Session 1 evaluation
 app.MapGet("/api/assessments/results", () => Results.Ok(new
@@ -59,7 +80,9 @@ app.MapGet("/api/assessments/results", () => Results.Ok(new
 }))
 .RequireAuthorization(); 
 
-// Automated seed test data operation layer at system startup
+// =========================================================================
+// AUTOMATED DATABASE SEED OPERATION LAYER AT SYSTEM STARTUP
+// =========================================================================
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
@@ -67,10 +90,9 @@ using (var scope = app.Services.CreateScope())
     // Applies any pending schema migrations and guarantees database instance state existence
     context.Database.Migrate(); 
 
-    // Check if the system repository requires initial seed data records
+    // Baseline fallback seeding for initialization safety
     if (!context.Students.Any())
     {
-        // 1. Define the collection of Student baseline records
         var students = new List<Student>
         {
             new() { RegistrationNumber = "TMS-2026-0001", Name = "Alice Smith", GPA = 3.8m, IsActive = true },
@@ -80,32 +102,17 @@ using (var scope = app.Services.CreateScope())
             new() { RegistrationNumber = "TMS-2026-0005", Name = "Evan Wright", GPA = 2.5m, IsActive = true }
         };
         context.Students.AddRange(students);
-
-        // 2. Define the collection of Course validation models mapped to MaxCapacity 
-        var courses = new List<Course>
-        {
-            new Course { Code = "CSE-101", Title = "Introduction to Computer Science", MaxCapacity = 50 },
-            new Course { Code = "MAT-201", Title = "Advanced Calculus", MaxCapacity = 40 },
-            new Course { Code = "ENG-102", Title = "Technical Writing", MaxCapacity = 30 }
-        };
-        context.Courses.AddRange(courses);
-        
-        // Save first to push rows to PostgreSQL and populate the database-generated Identity IDs
-        context.SaveChanges(); 
-
-        // 3. Define the collection of Enrollment linkages using the newly synchronized ID tracking slots
-        var enrollments = new List<Enrollment>
-        {
-            new() { StudentId = students[0].Id, CourseId = courses[0].Id, Grade = 4.0m },
-            new() { StudentId = students[0].Id, CourseId = courses[1].Id, Grade = 3.6m },
-            new() { StudentId = students[1].Id, CourseId = courses[0].Id, Grade = 2.8m },
-            new() { StudentId = students[3].Id, CourseId = courses[1].Id, Grade = 3.9m }
-        };
-        context.Enrollments.AddRange(enrollments);
-        
-        // Final structural commit save to link relationships perfectly
         context.SaveChanges();
     }
+}
+
+// Module 6 Session 2 Requirement: Run the deterministic 25 courses seeder only in Development
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
+    // Invokes the scalable 25 courses data loader asynchronously safely
+    await DataSeeder.SeedAsync(context);
 }
 
 app.Run();
