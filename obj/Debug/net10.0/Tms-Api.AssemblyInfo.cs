@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Tms-Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+bd94fbdcdbcb53d4b294890dcea132195c4d0500")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f4a56f89d4c66157e1847ffdac5571332baea684")]
 [assembly: System.Reflection.AssemblyProductAttribute("Tms-Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Tms-Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
