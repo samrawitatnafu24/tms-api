@@ -4,45 +4,50 @@ using Microsoft.EntityFrameworkCore;
 using TmsApi.Entities;
 using TmsApi.Data;
 using TmsApi;
-using TmsApi.Persistence; // Points to your DataSeeder namespace
+using TmsApi.Persistence;
 using Scalar.AspNetCore; 
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure database contexts and raw query logging
+// =========================================================================
+// SERVICE REGISTRATION SECTION (All builder.Services calls must go here!)
+// =========================================================================
+
+// 1. Configure database contexts and raw query logging
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TmsDatabase"))
         .LogTo(Console.WriteLine, LogLevel.Information) 
         .EnableSensitiveDataLogging());                
 
-// =========================================================================
-// MODULE 6 SESSION 2: GLOBAL ACTION FILTER INTEGRATION
-// =========================================================================
-// Registered globally so that cross-cutting logger tracking is automatically executed
+// 2. MODULE 6 SESSION 2: GLOBAL ACTION FILTER INTEGRATION
+// REGISTERED BEFORE BUILD() SO THE CONTAINER IS NOT READ-ONLY!
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<TmsApi.Filters.AuditLogFilter>();
 });
 
-// Module 6 Required: Validation and Business Rule Error handling services
+// 3. Module 6 Required: Validation and Business Rule Error handling services
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
-// Register framework fallback authentication constraints
+// 4. Register framework fallback authentication constraints
 builder.Services.AddAuthentication("Training")
     .AddScheme<AuthenticationSchemeOptions, TrainingAuthHandler>("Training", null);
 builder.Services.AddAuthorization();
 
-// =========================================================================
-// 1. SERVICE REGISTRATION (Fully Qualified Explicit Paths)
-// =========================================================================
-builder.Services.AddScoped<TmsApi.Data.Services.ICourseService, TmsApi.Data.Services.CourseService>();
+// 5. SERVICE REGISTRATION (Fully Qualified Explicit Paths)
 builder.Services.AddScoped<TmsApi.Data.Services.IEnrollmentService, TmsApi.Data.Services.EnrollmentService>();
+// ኢንተርፌስን በመተው ክላሱን በቀጥታ መመዝገብ (ከስህተት ለመውጣት)
+builder.Services.AddScoped<TmsApi.Data.Services.EnrollmentService>();
 
+// =========================================================================
+// BUILD THE APPLICATION (Locks the service container down completely)
+// =========================================================================
 var app = builder.Build();
 
+
 // =========================================================================
-// 2. MIDDLEWARE PIPELINE CONFIGURATION (Ordering Matters Explicitly!)
+// MIDDLEWARE PIPELINE CONFIGURATION (All app.Use calls go here)
 // =========================================================================
 app.UseMiddleware<RequestLoggingMiddleware>();
 
@@ -58,12 +63,19 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // =========================================================================
-// 3. ENDPOINT DEFINITIONS
+// ENDPOINT DEFINITIONS & DYNAMIC CONTRACTS
 // =========================================================================
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    app.MapScalarApiReference();
+    
+    // Configures the interactive playground for checking documentation integrity metrics
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("TMS API - Scalar Documentation")
+               .WithTheme(ScalarTheme.DeepSpace)
+               .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
+    });
 }
 
 app.MapControllers();
