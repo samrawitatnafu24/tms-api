@@ -1,52 +1,103 @@
-using Asp.Versioning; 
-using MediatR; 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc; 
-using System.Threading;
-using System.Threading.Tasks;
-using TmsApi.Application.Enrollments.Commands; 
-using TmsApi.Application.Enrollments.Queries; 
- 
-namespace TmsApi.Api.Controllers.V2;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TmsApi.Infrastructure.Persistence;
+using TmsApi.Domain.Entities;
+using TmsApi.Application.DTOs;
 
-[ApiController] 
-[Route("api/v{version:apiVersion}/enrollments")] 
-[ApiVersion("2.0")] 
-public class EnrollmentsController(IMediator mediator) : ControllerBase 
-{ 
-    [HttpPost] 
-    public async Task<IActionResult> Enroll( 
-        [FromBody] EnrollStudentCommand command, CancellationToken ct) 
-    { 
-        var result = await mediator.Send(command, ct); 
+namespace TmsApi.Api.Controllers;
+
+[ApiController]
+[Route("api/courses/{courseId:int}/enrollments")]
+[Tags("Enrollments")]
+[Produces("application/json")]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+public class EnrollmentsController(TmsDbContext context) : ControllerBase 
+{
+    [HttpGet(Name = "ListCourseEnrollments")]
+    [ProducesResponseType(typeof(IReadOnlyList<EnrollmentResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [EndpointSummary("List enrolments for a course")]
+    public async Task<IActionResult> GetEnrollments(int courseId, CancellationToken ct)
+    {
+        var courseExists = await context.Courses.AnyAsync(c => c.Id == courseId, ct);
+        if (!courseExists) 
+        {
+            return NotFound(new ProblemDetails { Detail = $"Course {courseId} not found." });
+        }
+
+        var enrollments = await context.Enrollments
+            .AsNoTracking()
+            .Where(e => e.CourseId == courseId)
+            .Select(e => new EnrollmentResponseDto(e.Id, e.CourseId, e.StudentId, e.EnrolledAt))
+            .ToListAsync(ct);
+
+        return Ok(enrollments);
+    }
+
+    [HttpGet("{id:int}", Name = nameof(GetEnrollment))]
+    [ProducesResponseType(typeof(EnrollmentResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [EndpointSummary("Get one enrolment for a course")]
+    public async Task<IActionResult> GetEnrollment(int courseId, int id, CancellationToken ct)
+    {
+        var enrollment = await context.Enrollments
+            .AsNoTracking()
+            .Where(e => e.Id == id && e.CourseId == courseId)
+            .Select(e => new EnrollmentResponseDto(e.Id, e.CourseId, e.StudentId, e.EnrolledAt))
+            .FirstOrDefaultAsync(ct);
+
+        if (enrollment is null) 
+        {
+            return NotFound(new ProblemDetails { Detail = $"Enrollment {id} not found." });
+        }
+
+        return Ok(enrollment);
+    }
+
+    [HttpPost]
+    [ProducesResponseType(typeof(EnrollmentResponseDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [EndpointSummary("Enrol a student in a course")]
+    [EndpointDescription("Returns 404 if the course does not exist, 409 if the course has reached MaxCapacity.")]
+    public async Task<IActionResult> EnrollStudent(int courseId, [FromBody] EnrollStudentRequest request, CancellationToken ct)
+    {
+        // 1. Fetch the course to verify it exists and get its maximum capacity limit
+        var courseMaxCapacity = await context.Courses
+            .AsNoTracking()
+            .Where(c => c.Id == courseId)
+            .Select(c => (int?)c.MaxCapacity) // Dynamic cast to check existence
+            .FirstOrDefaultAsync(ct);
+
+        if (courseMaxCapacity is null) 
+        {
+            return NotFound(new ProblemDetails { Detail = $"Parent Course {courseId} not found." });
+        }
+
+        // 2. FIXED: Count active entries dynamically from the related database table
+        var currentEnrollmentCount = await context.Enrollments
+            .CountAsync(e => e.CourseId == courseId, ct);
+
+        // 3. Enforce the production capacity verification constraint rule
+        if (currentEnrollmentCount >= courseMaxCapacity.Value)
+        {
+            return Conflict(new ProblemDetails { Detail = "Course capacity has been fully reached." });
+        }
+
+        // 4. Save the student record registration entry safely
+        var enrollment = new Enrollment
+        {
+            CourseId = courseId,
+            StudentId = request.StudentId,
+            EnrolledAt = DateTime.UtcNow
+        };
+
+        context.Enrollments.Add(enrollment);
+        await context.SaveChangesAsync(ct);
         
-        return result.Match<IActionResult>( 
-            onSuccess: created => CreatedAtAction( 
-                nameof(GetSchedule), 
-                new { studentId = created.StudentId }, 
-                created), 
-            onFailure: error => 
-            { 
-                var status = error.Code switch 
-                { 
-                    "course_not_found" => StatusCodes.Status404NotFound, 
-                    "course_full" or "already_enrolled" => StatusCodes.Status409Conflict, 
-                    _ => StatusCodes.Status400BadRequest 
-                }; 
-                
-                return Problem( 
-                    statusCode: status, 
-                    title: "Enrollment rejected", 
-                    detail: error.Message, 
-                    type: $"https://tms.local{error.Code}"); 
-            }); 
-    } 
- 
-    [HttpGet("{studentId}/schedule")] 
-    public async Task<IActionResult> GetSchedule( 
-        [FromRoute] int studentId, CancellationToken ct) 
-    { 
-        var schedule = await mediator.Send(new GetStudentScheduleQuery(studentId), ct); 
-        return Ok(schedule); 
-    } 
+        var resultDto = new EnrollmentResponseDto(enrollment.Id, enrollment.CourseId, enrollment.StudentId, enrollment.EnrolledAt);
+
+        return CreatedAtAction(nameof(GetEnrollment), new { courseId, id = resultDto.Id }, resultDto);
+    }
 }

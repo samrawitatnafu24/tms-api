@@ -1,59 +1,99 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using TmsApi.Infrastructure.Persistence; 
+using Microsoft.AspNetCore.Routing;
+using TmsApi.Application.DTOs;
+using TmsApi.Application.Interfaces;
 
 namespace TmsApi.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v{version:apiVersion}/courses")]
 [ApiVersion("1.0")]
-public class CoursesController(TmsDbContext context) : ControllerBase
+[Tags("Courses")]
+[Produces("application/json")]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+public class CoursesController(
+    ICourseService courseService,
+    LinkGenerator linkGenerator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType(typeof(PagedResponse<CourseResponseDto>), StatusCodes.Status200OK)]
+    [EndpointSummary("List courses with pagination")]
+    [EndpointDescription("Returns a paginated, optionally filtered list of TMS courses. PageSize is capped at 50.")]
     public async Task<IActionResult> GetCourses(
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        CancellationToken ct = default)
+        [FromQuery] PagedRequest request, CancellationToken ct)
     {
-        // 1. Guard rails for pagination inputs
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 50);
+        var result = await courseService.GetCoursesAsync(request, ct);
+        return Ok(result);
+    }
 
-        // 2. Turn off tracking for faster read-only execution
-        var baseQuery = context.Courses.AsNoTracking();
+    [HttpGet("{id:int}", Name = nameof(GetCourseById))]
+    [ProducesResponseType(typeof(CourseDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [EndpointSummary("Get a course by ID")]
+    [EndpointDescription("Returns course details with HATEOAS links. Returns 404 if the course does not exist.")]
+    public async Task<IActionResult> GetCourseById(int id, CancellationToken ct)
+    {
+        var course = await courseService.GetByIdAsync(id, ct);
+        if (course is null) return NotFound();
 
-        // 3. Count total matching rows for metadata calculations
-        var totalCount = await baseQuery.CountAsync(ct);
+        var enrollmentsHref = linkGenerator.GetPathByName(
+            HttpContext, "ListCourseEnrollments", new { courseId = id });
 
-        // 4. Fetch the specific slice of sorted, projected data
-        var items = await baseQuery
-            .OrderBy(c => c.Title)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(c => new
-            {
-                c.Id,
-                c.Code,
-                c.Title,
-                c.MaxCapacity,
-                EnrollmentCount = c.Enrollments.Count
-            })
-            .ToListAsync(ct);
-
-        // 5. Calculate layout pages structure
-        var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
-
-        // 6. Return response containing metadata and payloads
-        return Ok(new
+        var links = new List<LinkDto>
         {
-            items,
-            totalCount,
-            page,
-            pageSize,
-            totalPages,
-            hasNext = page < totalPages,
-            hasPrevious = page > 1
-        });
+            new(linkGenerator.GetPathByName(HttpContext, nameof(GetCourseById), new { id })!,
+                "self", "GET"),
+            new(linkGenerator.GetPathByName(HttpContext, nameof(GetCourseById), new { id })!,
+                "update", "PUT"),
+            new(linkGenerator.GetPathByName(HttpContext, nameof(GetCourseById), new { id })!,
+                "delete", "DELETE"),
+            new(enrollmentsHref!, "enrollments", "GET")
+        };
+
+        if (course.EnrollmentCount < course.MaxCapacity)
+        {
+            links.Add(new LinkDto(enrollmentsHref!, "enroll", "POST"));
+        }
+
+        var detailDto = new CourseDetailDto
+        {
+            Id = course.Id,
+            Code = course.Code,
+            Title = course.Title,
+            MaxCapacity = course.MaxCapacity,
+            EnrollmentCount = course.EnrollmentCount,
+            Links = links
+        };
+
+        return Ok(detailDto);
+    }
+
+    [HttpPost]
+    [ProducesResponseType(typeof(CourseResponseDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [EndpointSummary("Create a new course")]
+    [EndpointDescription("Creates a course with a unique code. Returns 409 if the course code already exists.")]
+    public async Task<IActionResult> CreateCourse(
+        CreateCourseRequest request,
+        CancellationToken ct)
+    {
+        if (await courseService.CodeExistsAsync(request.Code, ct))
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Course code already exists",
+                Detail = $"A course with code '{request.Code}' is already registered.",
+                Status = StatusCodes.Status409Conflict
+            });
+        }
+
+        var result = await courseService.CreateAsync(request, ct);
+
+        return CreatedAtAction(
+            nameof(GetCourseById),
+            new { id = result.Id },
+            result);
     }
 }

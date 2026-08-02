@@ -8,21 +8,22 @@ public class CourseConfiguration : IEntityTypeConfiguration<Course>
 {
     public void Configure(EntityTypeBuilder<Course> builder)
     {
-        builder.ToTable("Courses");
-
         builder.HasKey(c => c.Id);
 
-        builder.Property(c => c.Title)
-            .HasMaxLength(200)
-            .IsRequired();
-
         builder.Property(c => c.Code)
-            .HasMaxLength(20)
-            .IsRequired();
+            .IsRequired()
+            .HasMaxLength(10);
 
-        builder.Property(c => c.IsArchived)
-            .HasDefaultValue(false)
-            .IsRequired();
-  
+        builder.HasIndex(c => c.Code)
+            .IsUnique();
+
+        builder.Property(c => c.Title)
+            .IsRequired()
+            .HasMaxLength(200);
+
+        builder.HasMany(c => c.Enrollments)
+            .WithOne(e => e.Course)
+            .HasForeignKey(e => e.CourseId);
+
     }
 }

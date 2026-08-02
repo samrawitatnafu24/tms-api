@@ -2,7 +2,8 @@ using Microsoft.EntityFrameworkCore;
 
 using TmsApi.Domain.Entities;
 
-namespace TmsApi.Infrastructure.Persistence.Infrastructure.Persistence.Persistence;
+namespace TmsApi.Infrastructure.Persistence;
+
 
 public static class DataSeeder
 {

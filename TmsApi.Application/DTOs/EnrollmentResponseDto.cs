@@ -1,6 +1,4 @@
-using System;
-
-namespace TmsApi.DTOs;
+namespace TmsApi.Application.DTOs;
 
 public record EnrollmentResponseDto(
     int Id,

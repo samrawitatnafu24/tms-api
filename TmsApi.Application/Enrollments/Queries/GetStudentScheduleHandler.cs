@@ -1,36 +1,21 @@
 using MediatR;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using TmsApi.Application.Interfaces;
-using TmsApi.Domain.Entities;
 
-namespace TmsApi.Application.Enrollments.Queries
+namespace TmsApi.Application.Enrollments.Queries;
+
+public class GetStudentScheduleHandler(IEnrollmentService enrollmentService)
+    : IRequestHandler<GetStudentScheduleQuery, ScheduleDto>
 {
-    public class GetStudentScheduleHandler 
-        : IRequestHandler<GetStudentScheduleQuery, IReadOnlyList<StudentScheduleDto>>
+    public async Task<ScheduleDto> Handle(
+        GetStudentScheduleQuery query, CancellationToken ct)
     {
-        private readonly IEnrollmentRepository _enrollmentRepo;
+        var enrollments = await enrollmentService.GetByStudentIdAsync(query.StudentId, ct);
 
-        public GetStudentScheduleHandler(IEnrollmentRepository enrollmentRepo)
-        {
-            _enrollmentRepo = enrollmentRepo;
-        }
+        var items = enrollments.Select(e => new ScheduleItemDto(
+            e.Course.Code,
+            e.Course.Title,
+            "TBD")).ToList();
 
-        public async Task<IReadOnlyList<StudentScheduleDto>> Handle(
-            GetStudentScheduleQuery query, CancellationToken ct)
-        {
-            // 1. Fetch data from storage (Include Course mapping is already implemented inside EF Repository)
-            var enrollments = await _enrollmentRepo.GetByStudentIdAsync(query.StudentId, ct);
-
-            // 2. Project into the read optimized payload contract array
-            return enrollments
-                .Select(e => new StudentScheduleDto(
-                    e.Id,
-                    e.Course.Code,
-                    e.Course.Title))
-                .ToList();
-        }
+        return new ScheduleDto(query.StudentId, items);
     }
 }

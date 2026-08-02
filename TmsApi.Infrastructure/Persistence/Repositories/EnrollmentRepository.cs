@@ -32,3 +32,7 @@ public class EnrollmentRepository(TmsDbContext context) : IEnrollmentRepository
             .ToListAsync(ct);
     }
 }
+
+public interface IEnrollmentRepository
+{
+}
