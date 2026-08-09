@@ -1,0 +1,2 @@
+GET http://localhost:5177/api/assessments/results
+X-Training-User: samrawit
