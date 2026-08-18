@@ -1,18 +1,18 @@
 using System.Threading.Channels;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using TmsApi.Application.Notifications;
+using Microsoft.AspNetCore.SignalR;
+using TmsApi.Api.Hubs;
+using TmsApi.Application.Hubs;
 using TmsApi.Application.Transcripts;
 using TmsApi.Infrastructure.Transcripts;
 
-namespace TmsApi.Infrastructure.Workers;
+namespace TmsApi.Api.Workers;
 
 public class TranscriptWorker(
     Channel<TranscriptRequest> channel,
+    IServiceScopeFactory scopeFactory,
     ITranscriptStatusStore statusStore,
-    ITranscriptNotificationService notificationService,
-    ILogger<TranscriptWorker> logger)
-    : BackgroundService
+    IHubContext<TmsHub, ITmsHubClient> hubContext,
+    ILogger<TranscriptWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -26,33 +26,33 @@ public class TranscriptWorker(
             try
             {
                 await statusStore.MarkProcessingAsync(reportId, ct);
-
                 logger.LogInformation(
                     "Generating transcript {ReportId} for student {StudentId}",
                     reportId, request.StudentId);
 
-                // Simulate heavy workload (PDF rendering, DB calculation, storage write)
+                using var scope = scopeFactory.CreateScope();
+                // Real production: pull the EF context, render PDF, save to blob storage.
                 await Task.Delay(TimeSpan.FromSeconds(5), ct);
 
                 var downloadUrl = $"/api/v2/transcripts/{reportId}/download";
                 await statusStore.MarkReadyAsync(reportId, downloadUrl, ct);
 
-                // Real-time decoupled notification push
-                await notificationService.NotifyTranscriptReadyAsync(
-                    request.StudentId, reportId, downloadUrl);
+                await hubContext.Clients
+                    .Group(GroupNames.Student(request.StudentId.ToString()))
+                    .ReceiveTranscriptReady(reportId, downloadUrl);
 
                 logger.LogInformation(
-                    "Transcript ready, notification sent: {ReportId} for student {StudentId}",
-                    reportId, request.StudentId);
+                    "Transcript ready, notification sent: {ReportId} to {Group}",
+                    reportId, GroupNames.Student(request.StudentId.ToString()));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                logger.LogWarning("Worker shutdown transcript {ReportId} did not complete.", reportId);
+                logger.LogWarning("Worker shutdown — transcript {ReportId} did not complete", reportId);
                 throw;
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Transcript generation failed: {ReportId}", reportId);
+                logger.LogError(ex, "Failed to generate transcript {ReportId}", reportId);
                 await statusStore.MarkFailedAsync(reportId, ex.Message, CancellationToken.None);
             }
         }

@@ -1,10 +1,10 @@
+namespace TmsApi.Api.Controllers.V1;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using TmsApi.Application.DTOs;
 using TmsApi.Application.Interfaces;
 
-namespace TmsApi.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v{version:apiVersion}/courses")]
@@ -40,7 +40,9 @@ public class CoursesController(
         var enrollmentsHref = linkGenerator.GetPathByName(
             HttpContext, "ListCourseEnrollments", new { courseId = id });
 
-        var links = new List<LinkDto>
+
+        var links = new List<TmsApi.Application.DTOs.LinkDto>
+
         {
             new(linkGenerator.GetPathByName(HttpContext, nameof(GetCourseById), new { id })!,
                 "self", "GET"),
@@ -53,7 +55,7 @@ public class CoursesController(
 
         if (course.EnrollmentCount < course.MaxCapacity)
         {
-            links.Add(new LinkDto(enrollmentsHref!, "enroll", "POST"));
+            links.Add(new(enrollmentsHref!, "enroll", "POST"));
         }
 
         var detailDto = new CourseDetailDto

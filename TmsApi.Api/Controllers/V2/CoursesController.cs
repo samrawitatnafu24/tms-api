@@ -1,121 +1,70 @@
+using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using TmsApi.Infrastructure.Persistence;
-using TmsApi.Domain.Entities;
 using TmsApi.Application.DTOs;
+using TmsApi.Application.Interfaces;
+using TmsApi.Application.Utilities;
 
-namespace TmsApi.Api.Controllers;
+namespace TmsApi.Api.Controllers.V2;
 
 [ApiController]
-[Route("api/courses")]
+[Route("api/v{version:apiVersion}/courses")]
+[ApiVersion("2.0")]
 [Tags("Courses")]
 [Produces("application/json")]
-[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
-public class CoursesController(TmsDbContext context) : ControllerBase
+public class CoursesController(
+    ICachedCourseService cachedCourseService,
+    ICourseService courseService) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType(typeof(PagedResponse<CourseResponseDto>), StatusCodes.Status200OK)]
-    [EndpointSummary("List courses with pagination")]
-    [EndpointDescription("Returns a paginated, optionally filtered list of TMS courses. PageSize is capped at 50.")]
-    public async Task<IActionResult> GetCourses([FromQuery] PagedRequest request, CancellationToken ct)
+    public async Task<IActionResult> GetCourses(
+        [FromQuery] string? fields,
+        [FromQuery] PagedRequest request,
+        CancellationToken ct)
     {
-        var query = context.Courses.AsNoTracking();
-        var totalCount = await query.CountAsync(ct);
+        var result = await cachedCourseService.GetCoursesAsync(request, ct);
 
-        // Safety check to ensure the page index is valid for calculation
-        int currentPage = request.Page < 1 ? 1 : request.Page;
+        // Change from array to a HashSet collection
+        var allowedFields = new HashSet<string> { "Id", "Code", "Title", "MaxCapacity", "EnrollmentCount" };
+        var shaped = result.Items.ShapeData(fields, allowedFields);
 
-        // Fixed indexing calculations by removing '??' operator conflicts
-        var items = await query
-            .Skip((currentPage - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .Select(c => new CourseResponseDto(c.Id, c.Title, c.Code, 0, c.MaxCapacity))
-            .ToListAsync(ct);
 
-        // Map directly to your clean Session 2 model parameters
-        var pagedResult = new PagedResponse<CourseResponseDto>
+        var fieldsQuery = string.IsNullOrWhiteSpace(fields) ? "" : $"&fields={fields}";
+
+        return Ok(new
         {
-            Items = items,
-            TotalCount = totalCount,
-            Page = currentPage,
-            PageSize = request.PageSize
-        };
-
-        return Ok(pagedResult);
+            data = shaped,
+            meta = new
+            {
+                result.TotalCount,
+                result.Page,
+                result.PageSize,
+                result.TotalPages,
+                result.HasNext,
+                result.HasPrevious
+            },
+            links = new
+            {
+                self = $"/api/v2/courses?page={result.Page}&pageSize={result.PageSize}{fieldsQuery}",
+                next = result.HasNext
+                    ? $"/api/v2/courses?page={result.Page + 1}&pageSize={result.PageSize}{fieldsQuery}"
+                    : (string?)null,
+                prev = result.HasPrevious
+                    ? $"/api/v2/courses?page={result.Page - 1}&pageSize={result.PageSize}{fieldsQuery}"
+                    : (string?)null,
+                enroll = "/api/v2/enrollments"
+            }
+        });
     }
 
-    [HttpGet("{id:int}", Name = "GetCourseByIdBase")]
-    [ProducesResponseType(typeof(CourseDetailDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [EndpointSummary("Get a course by ID")]
-    [EndpointDescription("Returns course details with HATEOAS links. Returns 404 if the course does not exist.")]
-    public async Task<IActionResult> GetCourseById(int id, CancellationToken ct)
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> UpdateCourse(
+        int id, [FromBody] UpdateCourseRequest request, CancellationToken ct)
     {
-        var course = await context.Courses
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == id, ct);
+        var updated = await courseService.UpdateAsync(id, request, ct);
+        if (updated is null) return NotFound();
 
-        if (course is null)
-        {
-            return NotFound();
-        }
+        await cachedCourseService.InvalidateCourseCacheAsync(ct);
 
-        var currentEnrollmentCount = await context.Enrollments.CountAsync(e => e.CourseId == id, ct);
-
-        string selfPath = $"/api/courses/{id}";
-        string updatePath = $"/api/courses/{id}";
-        string deletePath = $"/api/courses/{id}";
-        string enrollmentsPath = $"/api/courses/{id}/enrollments";
-
-        
-        var links = new List<LinkDto>
-        {
-            new(selfPath, "self", "GET"),
-            new(updatePath, "update", "PUT"),
-            new(deletePath, "delete", "DELETE"),
-            new(enrollmentsPath, "enrollments", "GET")
-        };
-
-        if (currentEnrollmentCount < course.MaxCapacity)
-        {
-            links.Add(new(enrollmentsPath, "enroll", "POST"));
-        }
-
-        var detailDto = new CourseDetailDto
-        {
-            Id = course.Id,
-            Title = course.Title,
-            Code = course.Code,
-            EnrollmentCount = currentEnrollmentCount,
-            MaxCapacity = course.MaxCapacity,
-            Links = links
-        };
-
-        return Ok(detailDto);
-    }
-
-    [HttpPost]
-    [ProducesResponseType(typeof(CourseResponseDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    [EndpointSummary("Create a new course")]
-    [EndpointDescription("Creates a course with a unique code. Returns 409 if the course code already exists.")]
-    public async Task<IActionResult> CreateCourse([FromBody] CreateCourseRequest request, CancellationToken ct)
-    {
-        var exists = await context.Courses.AnyAsync(c => c.Code == request.Code, ct);
-        if (exists) return Conflict(new ProblemDetails { Detail = "Course code already exists." });
-
-        var course = new Course
-        {
-            Title = request.Title,
-            Code = request.Code,
-            MaxCapacity = request.MaxCapacity
-        };
-
-        context.Courses.Add(course);
-        await context.SaveChangesAsync(ct);
-
-        var responseDto = new CourseResponseDto(course.Id, course.Title, course.Code, 0, course.MaxCapacity);
-        return CreatedAtAction(nameof(GetCourseById), new { id = course.Id }, responseDto);
+        return Ok(updated);
     }
 }

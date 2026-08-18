@@ -11,6 +11,7 @@ namespace TmsApi.Api.Controllers.V2;
 [ApiController]
 [Route("api/v{version:apiVersion}/transcripts")]
 [ApiVersion("2.0")]
+[ApiExplorerSettings(GroupName = "v2")]
 public class TranscriptsController(
     Channel<TranscriptRequest> channel,
     ITranscriptStatusStore statusStore) : ControllerBase
@@ -22,35 +23,28 @@ public class TranscriptsController(
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
         CancellationToken ct)
     {
-        // 1. Evaluate Idempotency Store to prevent duplicate processing
         if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            var existing = await statusStore.GetReportIdForIdempotencyKeyAsync(idempotencyKey, ct);
-            if (existing is not null)
+            var existingReportId = await statusStore.GetReportIdForIdempotencyKeyAsync(idempotencyKey, ct);
+            if (existingReportId is not null)
             {
-                var existingStatus = await statusStore.GetAsync(existing, ct);
-
-                // Return the tracking data matching the initial click
+                var existingStatus = await statusStore.GetAsync(existingReportId, ct);
                 return Accepted(
-                    Url.Action(nameof(GetStatus), new { version = "2.0", id = existing }),
+                    Url.Action(nameof(GetStatus), new { version = "2.0", id = existingReportId }),
                     existingStatus);
             }
         }
 
-        // 2. Generate Work Tokens and set initial 'Queued' State
         var reportId = Guid.NewGuid().ToString("N")[..12];
         var status = await statusStore.CreateAsync(reportId, request.StudentId, ct);
 
-        // 3. Commit Identifiers
         if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
             await statusStore.LinkIdempotencyKeyAsync(idempotencyKey, reportId, ct);
         }
 
-        // 4. Hand off directly to the bounded channel (Non-blocking handover)
         await channel.Writer.WriteAsync(request.WithReportId(reportId), ct);
 
-        // Proactively set retry boundaries for polling clients
         Response.Headers.RetryAfter = "5";
 
         return Accepted(
@@ -71,5 +65,21 @@ public class TranscriptsController(
                 Status = StatusCodes.Status404NotFound
             })
             : Ok(status);
+    }
+
+    // Bypasses controller route nesting with standard root layout path mapping
+    [HttpGet("~/api/v2/transcripts-download/{id}")]
+    public IActionResult DownloadTranscript(string id)
+    {
+        var fileContent = System.Text.Encoding.UTF8.GetBytes(
+            $"--- OFFICIAL STUDENT TRANSCRIPT RECORD ---\n" +
+            $"Report Tracking Identifier: {id}\n" +
+            $"Verification Date: {DateTimeOffset.UtcNow:F}");
+
+        return File(
+            fileContent,
+            "text/plain",
+            $"transcript_{id}.txt"
+        );
     }
 }
