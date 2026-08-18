@@ -1,0 +1,12 @@
+<div class="dashboard" style="padding: 2rem; background: #ffffff; border-radius: 12px; max-width: 500px; margin: 2rem auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1); font-family: sans-serif;">
+  <h1 style="color: #0f172a; margin-top: 0;">Welcome, {{ studentName() }}</h1>
+  
+  <div style="background: #f8fafc; padding: 1rem; border-radius: 8px; margin: 1.5rem 0; border-left: 5px solid #3b82f6;">
+    <p style="margin: 0 0 0.5rem 0; font-size: 1.1rem;"><strong>Credits Earned:</strong> {{ earnedCredits() }}</p>
+    <p style="margin: 0; font-size: 1.1rem;"><strong>Graduation Status:</strong> {{ graduationStatus() }}</p>
+  </div>
+
+  <button (click)="registerForClass()" style="background: #3b82f6; color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-size: 1rem; font-weight: bold; cursor: pointer; width: 100%;">
+    Register for a Class (+3 credits)
+  </button>
+</div>
