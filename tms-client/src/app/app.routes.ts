@@ -8,5 +8,13 @@ export const routes: Routes = [
         (m) => m.StudentDashboardComponent
       ),
   },
+  {
+    // ✅ PARAMETRIC ROUTE REGISTRY: Maps numeric identifiers safely into the UI framework
+    path: "courses/:id",
+    loadComponent: () =>
+      import("./features/course-detail/course-detail.component").then(
+        (m) => m.CourseDetailComponent
+      ),
+  },
   { path: "", redirectTo: "dashboard", pathMatch: "full" },
 ];
