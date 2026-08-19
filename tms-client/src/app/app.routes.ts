@@ -9,11 +9,18 @@ export const routes: Routes = [
       ),
   },
   {
-    // ✅ PARAMETRIC ROUTE REGISTRY: Maps numeric identifiers safely into the UI framework
     path: "courses/:id",
     loadComponent: () =>
       import("./features/course-detail/course-detail.component").then(
         (m) => m.CourseDetailComponent
+      ),
+  },
+  {
+    // ✅ NEW INTERRUPT ROUTE: Registers the dynamic structural entry panel path gateway safely
+    path: "enroll",
+    loadComponent: () =>
+      import("./features/enrollment-form/enrollment-form.component").then(
+        (m) => m.EnrollmentFormComponent
       ),
   },
   { path: "", redirectTo: "dashboard", pathMatch: "full" },
