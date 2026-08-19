@@ -1,0 +1,18 @@
+@if (store.isLoading()) {
+  <p>Loading enrollments from server...</p>
+}
+
+@for (enrollment of store.entities(); track enrollment.id) {
+  <div class="enrollment-card" style="display: flex; justify-content: space-between; padding: 1rem; border: 1px solid #e2e8f0; margin-bottom: 0.5rem; background: #f8fafc; border-radius: 6px;">
+    <span>{{ enrollment.studentName }} — {{ enrollment.courseName }}</span>
+    <span class="status" style="font-weight: bold; color: #d97706;">{{ enrollment.status }}</span>
+    
+    @if (enrollment.status === 'Pending') {
+      <button (click)="onApprove(enrollment.id)" style="background: #2563eb; color: white; border: none; padding: 0.25rem 0.75rem; border-radius: 4px; cursor: pointer;">Approve</button>
+    }
+  </div>
+}
+
+@if (store.error()) {
+  <p class="error" style="color: #dc2626; font-weight: bold;">{{ store.error() }}</p>
+}
