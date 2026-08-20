@@ -9,8 +9,7 @@ import { Course, CourseDetail, PagedResponse } from "../models/course.model";
 export class CourseService {
   private http = inject(HttpClient);
   
-  // 🚀 ADAPTIVE BACKEND GATEWAY LINK: Maps directly to your local running .NET API port boundary
-  private baseUrl = "http://localhost:5134/api/medicines"; // Swapped out with your active running medicines ledger address
+ private baseUrl = "http://localhost:5177/api/v1/courses";
 
   /**
    * Fetches paged data streams and cleanly unwraps the matching payload array.

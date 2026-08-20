@@ -8,7 +8,8 @@ import { Enrollment } from '../models/enrollment.model';
 // This avoids hardcoding localhost port numbers across cross-cutting module targets.
 export class EnrollmentService {
   private http = inject(HttpClient);
-  private baseUrl = '/api/enrollments';
+  private baseUrl = "http://localhost:5177/api/enrollments";
+
 
   /**
    * Pulls the absolute multi-row enrollment data queue stream from the .NET Core registry.

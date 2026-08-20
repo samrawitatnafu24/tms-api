@@ -9,18 +9,11 @@ export const routes: Routes = [
       ),
   },
   {
-    path: "courses/:id",
+    // ✅ NEW INTERRUPT ROUTE: Registers the high-performance deferred instructor panel gateway path
+    path: "instructor",
     loadComponent: () =>
-      import("./features/course-detail/course-detail.component").then(
-        (m) => m.CourseDetailComponent
-      ),
-  },
-  {
-    // ✅ NEW INTERRUPT ROUTE: Registers the dynamic structural entry panel path gateway safely
-    path: "enroll",
-    loadComponent: () =>
-      import("./features/enrollment-form/enrollment-form.component").then(
-        (m) => m.EnrollmentFormComponent
+      import("./features/instructor-dashboard/instructor-dashboard.component").then(
+        (m) => m.InstructorDashboardComponent
       ),
   },
   { path: "", redirectTo: "dashboard", pathMatch: "full" },
