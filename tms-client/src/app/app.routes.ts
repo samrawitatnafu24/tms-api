@@ -9,11 +9,17 @@ export const routes: Routes = [
       ),
   },
   {
-    // ✅ NEW INTERRUPT ROUTE: Registers the high-performance deferred instructor panel gateway path
     path: "instructor",
     loadComponent: () =>
       import("./features/instructor-dashboard/instructor-dashboard.component").then(
         (m) => m.InstructorDashboardComponent
+      ),
+  },
+  {
+    path: "grade-submission",
+    loadComponent: () =>
+      import("./features/grade-submission/grade-submission.component").then(
+        (m) => m.GradeSubmissionComponent
       ),
   },
   { path: "", redirectTo: "dashboard", pathMatch: "full" },

@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, inject, OnInit } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { EnrollmentStore } from './store/enrollment.store';
 
 @Component({
   selector: 'app-root',
@@ -8,5 +9,12 @@ import { RouterOutlet } from '@angular/router';
   template: '<router-outlet />',
   styles: []
 })
+export class AppComponent implements OnInit {
+  private store = inject(EnrollmentStore);
 
-export class App {}
+  ngOnInit() {
+    // ✅ RUNTIME INITIALIZATION MATRIX: Fires loaders and connects persistent sockets simultaneously on boot up
+    this.store.loadEnrollments();
+    this.store.listenForLiveUpdates();
+  }
+}
