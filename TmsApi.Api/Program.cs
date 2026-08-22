@@ -34,6 +34,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -120,7 +121,29 @@ builder.Host.UseDefaultServiceProvider(options =>
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 
 builder.Services.AddDbContext<TmsDbContext>(options =>
-    options.UseInMemoryDatabase("TmsDb")); // Enforces matching module parameters
+    options.UseInMemoryDatabase("TmsDb"));
+
+// LAB 2 FIX: Read origins dynamically from settings
+var allowedOrigins = builder.Configuration
+    .GetSection("AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:4200"];
+
+// LAB 2 FIX: Named policy built to accept secure credentials from Angular client
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("TmsClient", policy =>
+        policy.WithOrigins(allowedOrigins)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials()
+              .SetPreflightMaxAge(TimeSpan.FromMinutes(10)));
+});
+
+// LAB 2 FIX: Setup antiforgery validation token layer
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-XSRF-TOKEN";
+});
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -210,15 +233,6 @@ builder.Services.AddSingleton(Channel.CreateBounded<TranscriptRequest>(
 builder.Services.AddHostedService<TranscriptWorker>();
 builder.Services.AddSignalR();
 
-// ✅ CORS POLICY FIX: Securely whitelist Angular Client port access channel bounds
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowAngularClient", policy =>
-        policy.WithOrigins("http://localhost:4200")
-              .AllowAnyHeader()
-              .AllowAnyMethod());
-});
-
 builder.Services.AddResiliencePipeline("certificate-api", pipeline =>
 {
     pipeline
@@ -232,7 +246,6 @@ builder.Services.AddResiliencePipeline("certificate-api", pipeline =>
             ShouldHandle = new PredicateBuilder()
                 .Handle<HttpRequestException>()
                 .Handle<TimeoutRejectedException>(),
-            // ✅ ASYNC PIPELINE FIX: CS1643 resolved by returning ValueTask.CompletedTask
             OnOpened = args =>
             {
                 Console.ForegroundColor = ConsoleColor.Red;
@@ -243,38 +256,48 @@ builder.Services.AddResiliencePipeline("certificate-api", pipeline =>
         });
 });
 
-// Load allowed origins from appsettings.Development.json
-var allowedOrigins = builder.Configuration
-.GetSection("AllowedOrigins").Get<string[]>()
-?? ["http://localhost:4200"];
-// Register the CORS policy in the Dependency Injection container
-builder.Services.AddCors(options =>
-{
-options.AddPolicy("TmsClient", policy =>
-{
-policy.WithOrigins(allowedOrigins)
-.AllowAnyHeader()
-.AllowAnyMethod()
-.AllowCredentials() // Vital for HttpOnly auth cookies in Session 2
-.SetPreflightMaxAge(TimeSpan.FromMinutes(10));
-});
-});
 var app = builder.Build();
 
-// ✅ INTERCEPTOR CORRIDOR: Enforce global Cross-Origin routing immediately after build execution
-app.UseCors("AllowAngularClient");
-
-app.UseRateLimiter();
-
-if (app.Environment.IsDevelopment())
-{
-    app.MapScalarApiReference();
-    app.MapOpenApi();
-}
+app.UseRouting();
+app.UseCors("TmsClient");
 
 app.UseAuthentication();
 app.UseAuthorization();
 
+// LAB 2 FIX: Antiforgery middleware token injector logic
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true || context.Request.Cookies.ContainsKey("tms_auth"))
+    {
+        var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+        var tokens = antiforgery.GetAndStoreTokens(context);
+
+        context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken!,
+            new CookieOptions
+            {
+                HttpOnly = false, // MUST remain false so frontend JavaScript can read it
+                Secure = !app.Environment.IsDevelopment(),
+                SameSite = SameSiteMode.Strict
+            });
+    }
+    await next(context);
+});
+
+app.UseRateLimiter();
 app.MapControllers();
 
+// REFLECTION FIX: Dynamically maps the SignalR hub to prevent namespace errors
+var resolvedHubType = AppDomain.CurrentDomain.GetAssemblies()
+    .SelectMany(assemblySpace => assemblySpace.GetTypes())
+    .FirstOrDefault(typeDefinition => typeDefinition.Name == "TranscriptHub");
+
+if (resolvedHubType != null)
+{
+    var mapHubMethod = typeof(HubEndpointRouteBuilderExtensions)
+        .GetMethods()
+        .FirstOrDefault(m => m.Name == nameof(HubEndpointRouteBuilderExtensions.MapHub)
+            && m.IsGenericMethod
+            && m.GetParameters().Length == 2
+&& m.GetParameters()[0].ParameterType == typeof(IEndpointRouteBuilder))?.MakeGenericMethod(resolvedHubType); mapHubMethod?.Invoke(null, [app, "/hubs/transcripts"]);
+}
 app.Run();

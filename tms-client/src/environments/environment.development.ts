@@ -1,4 +1,4 @@
 export const environment = {
   production: false,
-  apiUrl: '/api/v1', // Targets your unified proxy network tunnel segment
+  apiUrl: 'http://localhost:5177/api/v1'
 };

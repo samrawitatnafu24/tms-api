@@ -1,30 +1,25 @@
-import { inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { environment } from '../../environments/environment'; 
 import { Enrollment } from '../models/enrollment.model';
 
-// ✅ CENTRAL NETWORK INVARIANT SERVICE LAYER
-// Note: The base URL leverages the required relative path contract '/api/enrollments'.
-// This avoids hardcoding localhost port numbers across cross-cutting module targets.
+@Injectable({
+  providedIn: 'root'
+})
 export class EnrollmentService {
   private http = inject(HttpClient);
-  private baseUrl = "http://localhost:5177/api/enrollments";
+  
+  // ✅ LAB 2 FIXED: Leverages environment.apiUrl dynamically instead of a hardcoded string!
+  private readonly base = `${environment.apiUrl}/enrollments`;
 
-
-  /**
-   * Pulls the absolute multi-row enrollment data queue stream from the .NET Core registry.
-   */
+  // Fetch all enrollment items
   getAll(): Observable<Enrollment[]> {
-    return this.http.get<Enrollment[]>(this.baseUrl);
+    return this.http.get<Enrollment[]>(this.base);
   }
 
-  /**
-   * Fires a command payload upstream to instantly shift a student's tracking state to 'Approved'.
-   */
+  // Submit transactional mutations for processing
   approve(id: string): Observable<void> {
-    return this.http.post<void>(`${this.baseUrl}/${id}/approve`, {});
+    return this.http.post<void>(`${this.base}/${id}/approve`, {});
   }
 }
-
-// Global Angular runtime engine registry companion helper configuration
-export const provideEnrollmentService = () => ({ provide: EnrollmentService, useClass: EnrollmentService });
