@@ -50,6 +50,7 @@ builder.Services
         TrainingAuthHandler>("Training", null);
 builder.Services.AddAuthorization();
 
+// LAB 3 FIX: Add RFC 7807 ProblemDetails support to the DI container
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
@@ -123,23 +124,21 @@ builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseInMemoryDatabase("TmsDb"));
 
-// LAB 2 FIX: Read origins dynamically from settings
+// LAB 2/3 FIX: Load origins safely from your configurations array matrix
 var allowedOrigins = builder.Configuration
     .GetSection("AllowedOrigins").Get<string[]>()
     ?? ["http://localhost:4200"];
 
-// LAB 2 FIX: Named policy built to accept secure credentials from Angular client
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("TmsClient", policy =>
         policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials()
+              .AllowCredentials() // Vital for cookie exchanges
               .SetPreflightMaxAge(TimeSpan.FromMinutes(10)));
 });
 
-// LAB 2 FIX: Setup antiforgery validation token layer
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "X-XSRF-TOKEN";
@@ -261,10 +260,13 @@ var app = builder.Build();
 app.UseRouting();
 app.UseCors("TmsClient");
 
+// LAB 3 FIX: Enabled status page parsing to translate standard errors to ProblemDetails
+app.UseStatusCodePages();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
-// LAB 2 FIX: Antiforgery middleware token injector logic
+// LAB 2/3 FIX: Antiforgery handshake interceptor middleware
 app.Use(async (context, next) =>
 {
     if (context.User.Identity?.IsAuthenticated == true || context.Request.Cookies.ContainsKey("tms_auth"))
@@ -275,7 +277,7 @@ app.Use(async (context, next) =>
         context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken!,
             new CookieOptions
             {
-                HttpOnly = false, // MUST remain false so frontend JavaScript can read it
+                HttpOnly = false, // MUST remain false for Angular script read access
                 Secure = !app.Environment.IsDevelopment(),
                 SameSite = SameSiteMode.Strict
             });
@@ -286,18 +288,7 @@ app.Use(async (context, next) =>
 app.UseRateLimiter();
 app.MapControllers();
 
-// REFLECTION FIX: Dynamically maps the SignalR hub to prevent namespace errors
-var resolvedHubType = AppDomain.CurrentDomain.GetAssemblies()
-    .SelectMany(assemblySpace => assemblySpace.GetTypes())
-    .FirstOrDefault(typeDefinition => typeDefinition.Name == "TranscriptHub");
+// ✅ CLEAN DIRECT HUB FIX: Direct static hub registrations with strict bracket limits
+app.MapHub<TmsApi.Api.Hubs.TmsHub>("/hubs/tms").RequireCors("TmsClient");
 
-if (resolvedHubType != null)
-{
-    var mapHubMethod = typeof(HubEndpointRouteBuilderExtensions)
-        .GetMethods()
-        .FirstOrDefault(m => m.Name == nameof(HubEndpointRouteBuilderExtensions.MapHub)
-            && m.IsGenericMethod
-            && m.GetParameters().Length == 2
-&& m.GetParameters()[0].ParameterType == typeof(IEndpointRouteBuilder))?.MakeGenericMethod(resolvedHubType); mapHubMethod?.Invoke(null, [app, "/hubs/transcripts"]);
-}
 app.Run();
