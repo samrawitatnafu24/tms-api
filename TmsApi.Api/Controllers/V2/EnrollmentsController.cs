@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using TmsApi.Infrastructure.Persistence;
 using TmsApi.Domain.Entities;
 using TmsApi.Application.DTOs;
+using Microsoft.AspNetCore.SignalR; 
+using TmsApi.Application.Hubs;        
+using TmsApi.Api.Hubs;               
 
 namespace TmsApi.Api.Controllers;
 
@@ -11,21 +14,31 @@ namespace TmsApi.Api.Controllers;
 [Tags("Enrollments")]
 [Produces("application/json")]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
-public class EnrollmentsController(TmsDbContext context) : ControllerBase 
+public class EnrollmentsController : ControllerBase 
 {
+    private readonly TmsDbContext _context;
+    private readonly IHubContext<TmsHub, ITmsHubClient> _hubContext; 
+
+   
+    public EnrollmentsController(TmsDbContext context, IHubContext<TmsHub, ITmsHubClient> hubContext)
+    {
+        _context = context;
+        _hubContext = hubContext;
+    }
+
     [HttpGet(Name = "ListCourseEnrollments")]
     [ProducesResponseType(typeof(IReadOnlyList<EnrollmentResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [EndpointSummary("List enrolments for a course")]
     public async Task<IActionResult> GetEnrollments(int courseId, CancellationToken ct)
     {
-        var courseExists = await context.Courses.AnyAsync(c => c.Id == courseId, ct);
+        var courseExists = await _context.Courses.AnyAsync(c => c.Id == courseId, ct);
         if (!courseExists) 
         {
             return NotFound(new ProblemDetails { Detail = $"Course {courseId} not found." });
         }
 
-        var enrollments = await context.Enrollments
+        var enrollments = await _context.Enrollments
             .AsNoTracking()
             .Where(e => e.CourseId == courseId)
             .Select(e => new EnrollmentResponseDto(e.Id, e.CourseId, e.StudentId, e.EnrolledAt))
@@ -40,7 +53,7 @@ public class EnrollmentsController(TmsDbContext context) : ControllerBase
     [EndpointSummary("Get one enrolment for a course")]
     public async Task<IActionResult> GetEnrollment(int courseId, int id, CancellationToken ct)
     {
-        var enrollment = await context.Enrollments
+        var enrollment = await _context.Enrollments
             .AsNoTracking()
             .Where(e => e.Id == id && e.CourseId == courseId)
             .Select(e => new EnrollmentResponseDto(e.Id, e.CourseId, e.StudentId, e.EnrolledAt))
@@ -64,10 +77,10 @@ public class EnrollmentsController(TmsDbContext context) : ControllerBase
     public async Task<IActionResult> EnrollStudent(int courseId, [FromBody] EnrollStudentRequest request, CancellationToken ct)
     {
         // 1. Fetch the course to verify it exists and get its maximum capacity limit
-        var courseMaxCapacity = await context.Courses
+        var courseMaxCapacity = await _context.Courses
             .AsNoTracking()
             .Where(c => c.Id == courseId)
-            .Select(c => (int?)c.MaxCapacity) // Dynamic cast to check existence
+            .Select(c => (int?)c.MaxCapacity)
             .FirstOrDefaultAsync(ct);
 
         if (courseMaxCapacity is null) 
@@ -75,8 +88,8 @@ public class EnrollmentsController(TmsDbContext context) : ControllerBase
             return NotFound(new ProblemDetails { Detail = $"Parent Course {courseId} not found." });
         }
 
-        // 2. FIXED: Count active entries dynamically from the related database table
-        var currentEnrollmentCount = await context.Enrollments
+        // 2. Count active entries dynamically from the related database table
+        var currentEnrollmentCount = await _context.Enrollments
             .CountAsync(e => e.CourseId == courseId, ct);
 
         // 3. Enforce the production capacity verification constraint rule
@@ -93,10 +106,13 @@ public class EnrollmentsController(TmsDbContext context) : ControllerBase
             EnrolledAt = DateTime.UtcNow
         };
 
-        context.Enrollments.Add(enrollment);
-        await context.SaveChangesAsync(ct);
+        _context.Enrollments.Add(enrollment);
+        await _context.SaveChangesAsync(ct);
         
         var resultDto = new EnrollmentResponseDto(enrollment.Id, enrollment.CourseId, enrollment.StudentId, enrollment.EnrolledAt);
+
+       
+        await _hubContext.Clients.All.ReceiveEnrollmentStatusUpdated(enrollment.Id.ToString(), "Approved");
 
         return CreatedAtAction(nameof(GetEnrollment), new { courseId, id = resultDto.Id }, resultDto);
     }

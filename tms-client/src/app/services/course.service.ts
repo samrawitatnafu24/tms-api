@@ -1,40 +1,28 @@
-import { inject } from "@angular/core";
-import { HttpClient } from "@angular/common/http";
-import { Observable } from "rxjs";
-import { map } from "rxjs/operators";
-import { Course, CourseDetail, PagedResponse } from "../models/course.model";
+import { inject, Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
+import { environment } from '../../environments/environment';
+import { Course, PagedResponse } from '../models/course.model';
 
-// ✅ MODERN SINGLETON METADATA LAYER: Shared uniformly across all dashboard nodes
-// If your Angular compiler requires the traditional decorator syntax, you can write: @Injectable({ providedIn: 'root' })
+// ✅ STANDALONE PROVIDER DECORATOR: Replaced manual shorthand macro to satisfy Angular compiler specs
+@Injectable({ providedIn: 'root' })
 export class CourseService {
   private http = inject(HttpClient);
   
- private baseUrl = "http://localhost:5177/api/v1/courses";
+  // Compiles dynamically based on active environment profile vectors
+  private readonly base = `${environment.apiUrl}/courses`;
 
   /**
-   * Fetches paged data streams and cleanly unwraps the matching payload array.
+   * Pulls the paginated core courses catalogue collection list grid from the server backend proxy channel.
    */
-  getAll(page = 1, pageSize = 50): Observable<Course[]> {
+  getAll(): Observable<Course[]> {
     return this.http
-      .get<PagedResponse<Course>>(this.baseUrl, {
-        params: { page: page.toString(), pageSize: pageSize.toString() },
+      .get<PagedResponse<Course>>(this.base, {
+        params: { page: '1', pageSize: '50' }
       })
       .pipe(
-        // Maps incoming paged ledger collections directly down to an array matrix stream
-        map((response: any) => {
-          // Gracefully falls back across M6/M7 naming variations (items vs data)
-          return response.items || response.data || response;
-        })
+        map(response => response.items)
       );
   }
-
-  /**
-   * Pulls detailed structural contracts for a single specific identifier token asset.
-   */
-  getById(id: string): Observable<CourseDetail> {
-    return this.http.get<CourseDetail>(`${this.baseUrl}/${id}`);
-  }
 }
-
-// Global Angular runtime registry hook helper configuration
-export const provideCourseService = () => ({ provide: CourseService, useClass: CourseService });

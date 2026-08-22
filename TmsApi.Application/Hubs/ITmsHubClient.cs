@@ -1,6 +1,14 @@
-namespace TmsApi.Application.Hubs;
+using System.Threading.Tasks;
 
-public interface ITmsHubClient
+namespace TmsApi.Application.Hubs
 {
-    Task ReceiveTranscriptReady(string reportId, string downloadUrl);
+    public interface ITmsHubClient
+    {
+        
+        Task ReceiveTranscriptReady(string studentId, string status);
+        
+        Task ReceiveCourseUpdate(string courseCode, int enrollmentCount);
+        Task ReceiveGradePosted(string studentId, string courseCode, decimal score);
+        Task ReceiveEnrollmentStatusUpdated(string enrollmentId, string status);
+    }
 }

@@ -243,6 +243,22 @@ builder.Services.AddResiliencePipeline("certificate-api", pipeline =>
         });
 });
 
+// Load allowed origins from appsettings.Development.json
+var allowedOrigins = builder.Configuration
+.GetSection("AllowedOrigins").Get<string[]>()
+?? ["http://localhost:4200"];
+// Register the CORS policy in the Dependency Injection container
+builder.Services.AddCors(options =>
+{
+options.AddPolicy("TmsClient", policy =>
+{
+policy.WithOrigins(allowedOrigins)
+.AllowAnyHeader()
+.AllowAnyMethod()
+.AllowCredentials() // Vital for HttpOnly auth cookies in Session 2
+.SetPreflightMaxAge(TimeSpan.FromMinutes(10));
+});
+});
 var app = builder.Build();
 
 // ✅ INTERCEPTOR CORRIDOR: Enforce global Cross-Origin routing immediately after build execution
