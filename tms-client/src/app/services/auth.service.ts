@@ -4,13 +4,19 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 export interface TmsUser {
+  email: string;
   displayName: string;
   role: string;
 }
 
 export interface LoginRequest {
-  username: string;
+  email: string;     
   password: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
 }
 
 @Injectable({
@@ -20,26 +26,53 @@ export class AuthService {
   private http = inject(HttpClient);
   private readonly baseAuthUrl = `${environment.apiUrl}/auth`;
 
-  // Reactive state signal to track the authenticated profile securely
+  // Exercise 6: Reactive in-memory state signals to track authentication values safely
+  private accessToken = signal<string | null>(null);
   currentUser = signal<TmsUser | null>(null);
 
-  // Check structural role capabilities reactively
+  // Exercise 6: Expose the raw token value cleanly for the HTTP Interceptor pipeline
+  getAccessToken(): string | null {
+    return this.accessToken();
+  }
+
+  // Check structural role capabilities reactively (Admins bypass route constraints automatically)
   hasRole(role: string): boolean {
     const user = this.currentUser();
     return user?.role === role || user?.role === 'Admin';
   }
 
   async login(credentials: LoginRequest): Promise<void> {
-    // 1. Submit credentials — the .NET server responds with a secure Set-Cookie header
-    await firstValueFrom(
-      this.http.post<void>(`${this.baseAuthUrl}/login`, credentials)
+    // 1. Submit credentials to the .NET API endpoint to obtain structural bearer tokens
+    const res = await firstValueFrom(
+      this.http.post<AuthResponse>(`${this.baseAuthUrl}/login`, credentials)
     );
 
-    // 2. Query user profile — browser automatically shares the newly saved cookie back
-    const user = await firstValueFrom(
-      this.http.get<TmsUser>(`${this.baseAuthUrl}/me`)
-    );
+    // 2. Commit the temporary short-lived token to reactive browser memory storage
+    this.accessToken.set(res.accessToken);
 
-    this.currentUser.set(user);
+    // 3. Unpack and transform the JWT token payload securely using standard base64 decoding
+    try {
+      const tokenParts = res.accessToken.split('.');
+      if (tokenParts.length === 3) {
+        const payload = JSON.parse(atob(tokenParts[1]));
+        
+        this.currentUser.set({
+          email: payload.email || payload.sub || '',
+          displayName: payload.name || payload.email || 'User',
+          role: payload['http://microsoft.com'] 
+                || payload.role 
+                || 'Student'
+        });
+      }
+    } catch (error) {
+      console.error('Failed to parse JWT payload tokens gracefully:', error);
+      this.logout();
+    }
+  }
+
+  // Clear in-memory token states cleanly to close down downstream operations
+  logout(): void {
+    this.accessToken.set(null);
+    this.currentUser.set(null);
   }
 }

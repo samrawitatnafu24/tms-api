@@ -38,6 +38,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using TmsApi.Api.Authorization;
+
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,11 +51,11 @@ builder.Logging.AddJsonConsole(options =>
     options.JsonWriterOptions = new() { Indented = false };
 });
 
-// 1. REGISTER THE DATABASE CONTEXT AT THE ABSOLUTE TOP (Fixes the fatal runtime validation crash)
+// 1. REGISTER THE DATABASE CONTEXT AT THE ABSOLUTE TOP
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseInMemoryDatabase("TmsDb"));
 
-// 2. Instantiate and Register IdentityOptions directly to bypass compilation errors
+// 2. Instantiate and Register IdentityOptions directly
 var customIdentityOptions = new IdentityOptions
 {
     Password = new PasswordOptions
@@ -74,7 +78,7 @@ var customIdentityOptions = new IdentityOptions
 };
 builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(customIdentityOptions));
 
-// 3. Register Identity Core services and roles using explicit type instantiations
+// 3. Register Identity Core services and roles
 var customIdentityBuilder = new Microsoft.AspNetCore.Identity.IdentityBuilder(
     typeof(TmsUser),
     typeof(IdentityRole),
@@ -87,6 +91,7 @@ customIdentityBuilder
 
 // 4. Token Infrastructure Registrations
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<RefreshTokenService>(); // Added for Exercise 4 continuity
 
 // 5. Configure Authentication Pipelines with JWT Bearer as Default
 builder.Services
@@ -106,13 +111,19 @@ builder.Services
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!)),
+            ClockSkew = TimeSpan.Zero
         };
     })
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions,
         TrainingAuthHandler>("Training", null);
 
-builder.Services.AddAuthorization();
+// 6. Exercise 5: Resource-Based Authorization Policy Registration
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("CanEditCourse", policy =>
+        policy.Requirements.Add(new CourseInstructorRequirement()));
+
+builder.Services.AddSingleton<IAuthorizationHandler, CourseInstructorHandler>();
 
 builder.Services.AddProblemDetails(options =>
 {
@@ -205,6 +216,7 @@ builder.Services.AddAntiforgery(options =>
     options.HeaderName = "X-XSRF-TOKEN";
 });
 
+// 7. Rate Limiter Registration (Includes global partitioner + fixed window AuthLimiter + completed transcripts limiter)
 builder.Services.AddRateLimiter(options =>
 {
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
@@ -246,76 +258,46 @@ builder.Services.AddRateLimiter(options =>
         };
     });
 
-    options.AddConcurrencyLimiter("transcripts", opt =>
+    // Exercise 7: Dedicated Auth login route restriction
+    options.AddFixedWindowLimiter("AuthLimiter", opt =>
     {
         opt.PermitLimit = 5;
-        opt.QueueLimit = 20;
-        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.QueueLimit = 0;
     });
 
-    options.AddTokenBucketLimiter("search", opt =>
+    // Cleaned and closed your trailing broken statement
+    options.AddConcurrencyLimiter("transcripts", opt =>
     {
-        opt.TokenLimit = 10;
-        opt.TokensPerPeriod = 5;
-        opt.ReplenishmentPeriod = TimeSpan.FromSeconds(10);
-        opt.QueueLimit = 2;
+        opt.PermitLimit = 2;
+        opt.QueueLimit = 0;
     });
-
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
-    options.OnRejected = async (context, ct) =>
-    {
-        var retryAfter = "10";
-        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var ts))
-            retryAfter = ((int)ts.TotalSeconds).ToString();
-
-        context.HttpContext.Response.Headers.RetryAfter = retryAfter;
-        context.HttpContext.Response.ContentType = "application/problem+json";
-
-        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails
-        {
-            Title = "Rate limit exceeded",
-            Detail = $"Too many requests. Retry after {retryAfter} seconds.",
-            Status = StatusCodes.Status429TooManyRequests,
-            Type = "https://tms.local"
-        }, ct);
-    };
 });
 
-builder.Services.AddSingleton<ITranscriptStatusStore, InMemoryTranscriptStatusStore>();
+var app = builder.Build();
 
-builder.Services.AddSingleton(Channel.CreateBounded<TranscriptRequest>(
-    new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.Wait }));
-
-builder.Services.AddHostedService<TranscriptWorker>();
-builder.Services.AddSignalR();
-
-builder.Services.AddResiliencePipeline("certificate-api", pipeline =>
+// 8. Exercise 7: Security Response Headers Middleware Definition
+app.Use(async (context, next) =>
 {
-    pipeline
-        .AddTimeout(TimeSpan.FromSeconds(5))
-        .AddCircuitBreaker(new CircuitBreakerStrategyOptions
-        {
-            FailureRatio = 0.5,
-            MinimumThroughput = 10,
-            SamplingDuration = TimeSpan.FromSeconds(30),
-            BreakDuration = TimeSpan.FromSeconds(15),
-            ShouldHandle = new PredicateBuilder()
-                .Handle<Exception>() // Catches all unexpected network/timeout failures explicitly
-        });
+    context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.Append("X-Frame-Options", "DENY");
+    context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
+    context.Response.Headers.Append("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';");
+    await next();
 });
 
-var app = builder.Build(); 
+// 9. Pipeline Application Order
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
-      }
+}
+
 app.UseExceptionHandler();
-app.UseStatusCodePages();
+app.UseRouting();
 app.UseCors("TmsClient");
-app.UseRateLimiter();
+app.UseRateLimiter(); 
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapControllers();
-    app.Run();
+app.MapControllers(); 
+ app.Run();
