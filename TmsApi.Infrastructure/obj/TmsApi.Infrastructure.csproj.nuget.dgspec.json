@@ -782,6 +782,10 @@
             "Polly.Core": {
               "target": "Package",
               "version": "[8.7.0, )"
+            },
+            "System.IdentityModel.Tokens.Jwt": {
+              "target": "Package",
+              "version": "[8.0.1, )"
             }
           },
           "imports": [

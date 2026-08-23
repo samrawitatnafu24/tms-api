@@ -35,6 +35,9 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,35 +47,67 @@ builder.Logging.AddJsonConsole(options =>
     options.JsonWriterOptions = new() { Indented = false };
 });
 
-// 1. REGISTER THE DATABASE CONTEXT FIRST (Fixes the fatal runtime validation crash)
+// 1. REGISTER THE DATABASE CONTEXT AT THE ABSOLUTE TOP (Fixes the fatal runtime validation crash)
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseInMemoryDatabase("TmsDb"));
 
-// 2. Register Identity Core with explicit TmsUser typing to map the password constraints cleanly
-builder.Services.AddIdentityCore<TmsUser>(options =>
+// 2. Instantiate and Register IdentityOptions directly to bypass compilation errors
+var customIdentityOptions = new IdentityOptions
 {
-    // Enterprise Password Policy
-    options.Password.RequiredLength = 12;
-    options.Password.RequireUppercase = true;
-    options.Password.RequireDigit = true;
-    options.Password.RequireNonAlphanumeric = true;
+    Password = new PasswordOptions
+    {
+        RequiredLength = 12,
+        RequireUppercase = true,
+        RequireDigit = true,
+        RequireNonAlphanumeric = true
+    },
+    Lockout = new LockoutOptions
+    {
+        MaxFailedAccessAttempts = 5,
+        DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15),
+        AllowedForNewUsers = true
+    },
+    User = new UserOptions
+    {
+        RequireUniqueEmail = true
+    }
+};
+builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(customIdentityOptions));
 
-    // Brute-Force Lockout Protection
-    options.Lockout.MaxFailedAccessAttempts = 5;
-    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-    options.Lockout.AllowedForNewUsers = true;
+// 3. Register Identity Core services and roles using explicit type instantiations
+var customIdentityBuilder = new Microsoft.AspNetCore.Identity.IdentityBuilder(
+    typeof(TmsUser),
+    typeof(IdentityRole),
+    builder.Services
+);
 
-    options.User.RequireUniqueEmail = true;
-})
-.AddEntityFrameworkStores<TmsDbContext>()
-.AddDefaultTokenProviders();
+customIdentityBuilder
+    .AddEntityFrameworkStores<TmsDbContext>()
+    .AddDefaultTokenProviders();
 
-// 3. Configure Authentication Pipelines
+// 4. Token Infrastructure Registrations
+builder.Services.AddScoped<TokenService>();
+
+// 5. Configure Authentication Pipelines with JWT Bearer as Default
 builder.Services
     .AddAuthentication(options =>
     {
-        options.DefaultScheme = IdentityConstants.ApplicationScheme;
-        options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+        };
     })
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions,
         TrainingAuthHandler>("Training", null);
@@ -266,28 +301,21 @@ builder.Services.AddResiliencePipeline("certificate-api", pipeline =>
             SamplingDuration = TimeSpan.FromSeconds(30),
             BreakDuration = TimeSpan.FromSeconds(15),
             ShouldHandle = new PredicateBuilder()
-                .Handle<HttpRequestException>()
-                .Handle<TimeoutRejectedException>()
+                .Handle<Exception>() // Catches all unexpected network/timeout failures explicitly
         });
 });
 
-var app = builder.Build();
-
+var app = builder.Build(); 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
-}
-
+      }
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-
 app.UseCors("TmsClient");
 app.UseRateLimiter();
-
 app.UseAuthentication();
 app.UseAuthorization();
-
 app.MapControllers();
-
-app.Run();
+    app.Run();

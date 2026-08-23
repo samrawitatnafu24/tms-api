@@ -31,10 +31,10 @@ C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infra
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.AssemblyInfoInputs.cache
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.AssemblyInfo.cs
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.csproj.CoreCompileInputs.cache
+C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.sourcelink.json
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.I.261095D6.Up2Date
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.dll
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\refint\TmsApi.Infrastructure.dll
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.pdb
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.genruntimeconfig.cache
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\ref\TmsApi.Infrastructure.dll
-C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Infrastructure\obj\Debug\net10.0\TmsApi.Infrastructure.sourcelink.json

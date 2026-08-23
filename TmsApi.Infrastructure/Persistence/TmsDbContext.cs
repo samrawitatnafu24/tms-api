@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using TmsApi.Domain.Entities; 
+using TmsApi.Domain.Entities;
 
 namespace TmsApi.Infrastructure.Persistence;
 
@@ -15,13 +15,11 @@ public class TmsDbContext : IdentityDbContext<TmsUser>
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
     public DbSet<Certificate> Certificates => Set<Certificate>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>(); 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Map original AspNet identity structures cleanly
         base.OnModelCreating(modelBuilder);
-
-        // Map any domain boundary configuration mapping definitions
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TmsDbContext).Assembly);
     }
 }

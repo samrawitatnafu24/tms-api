@@ -17,8 +17,8 @@ C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domai
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\TmsApi.Domain.AssemblyInfoInputs.cache
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\TmsApi.Domain.AssemblyInfo.cs
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\TmsApi.Domain.csproj.CoreCompileInputs.cache
+C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\TmsApi.Domain.sourcelink.json
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\TmsApi.Domain.dll
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\refint\TmsApi.Domain.dll
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\TmsApi.Domain.pdb
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\ref\TmsApi.Domain.dll
-C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Domain\obj\Debug\net10.0\TmsApi.Domain.sourcelink.json
