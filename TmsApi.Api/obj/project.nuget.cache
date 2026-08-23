@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "h9Eewali81s=",
+  "dgSpecHash": "CLxI+S7aDbY=",
   "success": true,
   "projectFilePath": "C:\\Users\\abay\\Downloads\\tms-api-M7-Session2 (1)\\tms-api-M7-Session2\\TmsApi.Api\\TmsApi.Api.csproj",
   "expectedPackageFiles": [
@@ -9,12 +9,14 @@
     "C:\\Users\\abay\\.nuget\\packages\\asp.versioning.mvc\\10.0.0\\asp.versioning.mvc.10.0.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\asp.versioning.mvc.apiexplorer\\10.0.0\\asp.versioning.mvc.apiexplorer.10.0.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\aspnetcore.healthchecks.npgsql\\9.0.0\\aspnetcore.healthchecks.npgsql.9.0.0.nupkg.sha512",
+    "C:\\Users\\abay\\.nuget\\packages\\bcrypt.net-next\\4.2.0\\bcrypt.net-next.4.2.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\fluentvalidation\\12.1.1\\fluentvalidation.12.1.1.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\fluentvalidation.dependencyinjectionextensions\\12.1.1\\fluentvalidation.dependencyinjectionextensions.12.1.1.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\humanizer.core\\2.14.1\\humanizer.core.2.14.1.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\mediatr\\14.2.0\\mediatr.14.2.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\mediatr.contracts\\2.0.1\\mediatr.contracts.2.0.1.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.aspnetcore.diagnostics.healthchecks\\2.2.0\\microsoft.aspnetcore.diagnostics.healthchecks.2.2.0.nupkg.sha512",
+    "C:\\Users\\abay\\.nuget\\packages\\microsoft.aspnetcore.identity.entityframeworkcore\\10.0.10\\microsoft.aspnetcore.identity.entityframeworkcore.10.0.10.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.aspnetcore.openapi\\10.0.9\\microsoft.aspnetcore.openapi.10.0.9.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.build.framework\\18.0.2\\microsoft.build.framework.18.0.2.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.codeanalysis.analyzers\\3.11.0\\microsoft.codeanalysis.analyzers.3.11.0.nupkg.sha512",
@@ -38,6 +40,7 @@
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.extensions.diagnostics.exceptionsummarization\\10.8.0\\microsoft.extensions.diagnostics.exceptionsummarization.10.8.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.extensions.http.diagnostics\\10.8.0\\microsoft.extensions.http.diagnostics.10.8.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.extensions.http.resilience\\10.8.0\\microsoft.extensions.http.resilience.10.8.0.nupkg.sha512",
+    "C:\\Users\\abay\\.nuget\\packages\\microsoft.extensions.identity.core\\10.0.10\\microsoft.extensions.identity.core.10.0.10.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.extensions.resilience\\10.8.0\\microsoft.extensions.resilience.10.8.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.extensions.telemetry\\10.8.0\\microsoft.extensions.telemetry.10.8.0.nupkg.sha512",
     "C:\\Users\\abay\\.nuget\\packages\\microsoft.extensions.telemetry.abstractions\\10.8.0\\microsoft.extensions.telemetry.abstractions.10.8.0.nupkg.sha512",
@@ -81,6 +84,18 @@
       "warningLevel": 1,
       "filePath": "C:\\Users\\abay\\Downloads\\tms-api-M7-Session2 (1)\\tms-api-M7-Session2\\TmsApi.Api\\TmsApi.Api.csproj",
       "libraryId": "Microsoft.AspNetCore.Diagnostics.HealthChecks",
+      "targetGraphs": [
+        "net10.0"
+      ]
+    },
+    {
+      "code": "NU1510",
+      "level": "Warning",
+      "message": "PackageReference Microsoft.Extensions.Identity.Core will not be pruned. Consider removing this package from your dependencies, as it is likely unnecessary.",
+      "projectPath": "C:\\Users\\abay\\Downloads\\tms-api-M7-Session2 (1)\\tms-api-M7-Session2\\TmsApi.Api\\TmsApi.Api.csproj",
+      "warningLevel": 1,
+      "filePath": "C:\\Users\\abay\\Downloads\\tms-api-M7-Session2 (1)\\tms-api-M7-Session2\\TmsApi.Api\\TmsApi.Api.csproj",
+      "libraryId": "Microsoft.Extensions.Identity.Core",
       "targetGraphs": [
         "net10.0"
       ]

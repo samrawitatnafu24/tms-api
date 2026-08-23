@@ -13,7 +13,6 @@ using TmsApi.Api;
 using Asp.Versioning;
 using MediatR;
 using FluentValidation;
-using TmsApi.Application.Behaviors;
 using TmsApi.Application.Enrollments.Commands;
 using TmsApi.Api.ExceptionHandlers;
 using System.Threading.RateLimiting;
@@ -35,6 +34,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,13 +44,41 @@ builder.Logging.AddJsonConsole(options =>
     options.JsonWriterOptions = new() { Indented = false };
 });
 
+// 1. REGISTER THE DATABASE CONTEXT FIRST (Fixes the fatal runtime validation crash)
+builder.Services.AddDbContext<TmsDbContext>(options =>
+    options.UseInMemoryDatabase("TmsDb"));
+
+// 2. Register Identity Core with explicit TmsUser typing to map the password constraints cleanly
+builder.Services.AddIdentityCore<TmsUser>(options =>
+{
+    // Enterprise Password Policy
+    options.Password.RequiredLength = 12;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireDigit = true;
+    options.Password.RequireNonAlphanumeric = true;
+
+    // Brute-Force Lockout Protection
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    options.Lockout.AllowedForNewUsers = true;
+
+    options.User.RequireUniqueEmail = true;
+})
+.AddEntityFrameworkStores<TmsDbContext>()
+.AddDefaultTokenProviders();
+
+// 3. Configure Authentication Pipelines
 builder.Services
-    .AddAuthentication("Training")
+    .AddAuthentication(options =>
+    {
+        options.DefaultScheme = IdentityConstants.ApplicationScheme;
+        options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+    })
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions,
         TrainingAuthHandler>("Training", null);
+
 builder.Services.AddAuthorization();
 
-// LAB 3 FIX: Add RFC 7807 ProblemDetails support to the DI container
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
@@ -108,8 +136,8 @@ builder.Services.AddMediatR(cfg =>
 
 builder.Services.AddValidatorsFromAssembly(typeof(EnrollStudentValidator).Assembly);
 
-builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
-builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TmsApi.Application.Behaviors.LoggingBehavior<,>));
+builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TmsApi.Application.Behaviors.ValidationBehavior<,>));
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
@@ -120,11 +148,9 @@ builder.Host.UseDefaultServiceProvider(options =>
 });
 
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
+builder.Services.AddScoped<ICourseService, CourseService>();
+builder.Services.AddScoped<ICachedCourseService, CachedCourseService>();
 
-builder.Services.AddDbContext<TmsDbContext>(options =>
-    options.UseInMemoryDatabase("TmsDb"));
-
-// LAB 2/3 FIX: Load origins safely from your configurations array matrix
 var allowedOrigins = builder.Configuration
     .GetSection("AllowedOrigins").Get<string[]>()
     ?? ["http://localhost:4200"];
@@ -135,7 +161,7 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials() // Vital for cookie exchanges
+              .AllowCredentials()
               .SetPreflightMaxAge(TimeSpan.FromMinutes(10)));
 });
 
@@ -221,9 +247,6 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-builder.Services.AddScoped<ICourseService, CourseService>();
-builder.Services.AddScoped<ICachedCourseService, CachedCourseService>();
-
 builder.Services.AddSingleton<ITranscriptStatusStore, InMemoryTranscriptStatusStore>();
 
 builder.Services.AddSingleton(Channel.CreateBounded<TranscriptRequest>(
@@ -244,51 +267,27 @@ builder.Services.AddResiliencePipeline("certificate-api", pipeline =>
             BreakDuration = TimeSpan.FromSeconds(15),
             ShouldHandle = new PredicateBuilder()
                 .Handle<HttpRequestException>()
-                .Handle<TimeoutRejectedException>(),
-            OnOpened = args =>
-            {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine(">>> Polly Circuit Breaker OPENED!");
-                Console.ResetColor();
-                return ValueTask.CompletedTask;
-            }
+                .Handle<TimeoutRejectedException>()
         });
 });
 
 var app = builder.Build();
 
-app.UseRouting();
-app.UseCors("TmsClient");
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();
+}
 
-// LAB 3 FIX: Enabled status page parsing to translate standard errors to ProblemDetails
+app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+app.UseCors("TmsClient");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
-// LAB 2/3 FIX: Antiforgery handshake interceptor middleware
-app.Use(async (context, next) =>
-{
-    if (context.User.Identity?.IsAuthenticated == true || context.Request.Cookies.ContainsKey("tms_auth"))
-    {
-        var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
-        var tokens = antiforgery.GetAndStoreTokens(context);
-
-        context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken!,
-            new CookieOptions
-            {
-                HttpOnly = false, // MUST remain false for Angular script read access
-                Secure = !app.Environment.IsDevelopment(),
-                SameSite = SameSiteMode.Strict
-            });
-    }
-    await next(context);
-});
-
-app.UseRateLimiter();
 app.MapControllers();
-
-// ✅ CLEAN DIRECT HUB FIX: Direct static hub registrations with strict bracket limits
-app.MapHub<TmsApi.Api.Hubs.TmsHub>("/hubs/tms").RequireCors("TmsClient");
 
 app.Run();

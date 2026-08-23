@@ -307,3 +307,5 @@ C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Api\b
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Api\bin\Debug\net10.0\Polly.Extensions.dll
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Api\bin\Debug\net10.0\Polly.RateLimiting.dll
 C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Api\bin\Debug\net10.0\Microsoft.EntityFrameworkCore.InMemory.dll
+C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Api\bin\Debug\net10.0\BCrypt-Net-Next.dll
+C:\Users\abay\Downloads\tms-api-M7-Session2 (1)\tms-api-M7-Session2\TmsApi.Api\bin\Debug\net10.0\Microsoft.AspNetCore.Identity.EntityFrameworkCore.dll

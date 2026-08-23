@@ -1,49 +1,87 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using System.Linq;
+using System.Threading.Tasks;
+using TmsApi.Domain.Entities;
 
 namespace TmsApi.Api.Controllers;
 
-// Data transfer objects for authentication payloads
-public record LoginRequest(string Username, string Password);
-public record UserProfileDto(string DisplayName, string Role);
-
 [ApiController]
-[Route("api/v1/auth")]
+[Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
-    [HttpPost("login")]
-    public IActionResult Login(
-        [FromBody] LoginRequest request,
-        [FromServices] IWebHostEnvironment env)
+    private readonly UserManager<TmsUser> _userManager;
+
+    public AuthController(UserManager<TmsUser> userManager)
     {
-        // Validate credentials against the mock demo account
-        if (request.Username == "admin" && request.Password == "Password123!")
-        {
-            var dummyJwt = "header.payload.signature-demo-token";
-
-            // Append HttpOnly authentication cookie - client-side JavaScript cannot read this
-            Response.Cookies.Append("tms_auth", dummyJwt, new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = !env.IsDevelopment(), // false over local HTTP, true over production HTTPS
-                SameSite = SameSiteMode.Strict,
-                Expires = DateTimeOffset.UtcNow.AddHours(2)
-            });
-
-            return Ok(new UserProfileDto("System Admin", "Admin"));
-        }
-
-        return Unauthorized(new { detail = "Invalid username or password." });
+        _userManager = userManager;
     }
 
-    [HttpGet("me")]
-    public IActionResult GetCurrentUser()
+    public record RegisterRequest(
+        string Email,
+        string Password,
+        string FirstName,
+        string LastName,
+        string Role);
+
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
-        // Inspect if the browser automatically attached the tms_auth token cookie
-        if (Request.Cookies.TryGetValue("tms_auth", out _))
+        var existingUser = await _userManager.FindByEmailAsync(request.Email);
+        if (existingUser != null)
         {
-            return Ok(new UserProfileDto("System Admin", "Admin"));
+            return Ok(new { message = "Registration request received." });
         }
 
-        return Unauthorized(new { detail = "Session expired or missing authentication cookie." });
+        var user = new TmsUser
+        {
+            UserName = request.Email,
+            Email = request.Email,
+            FirstName = request.FirstName,
+            LastName = request.LastName
+        };
+
+        var result = await _userManager.CreateAsync(user, request.Password);
+        if (!result.Succeeded)
+        {
+            var errors = result.Errors.Select(e => e.Description);
+            return BadRequest(new { errors });
+        }
+
+        return Ok(new { message = "Registration successful." });
+    }
+
+    public record LoginRequest(string Email, string Password);
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromBody] LoginRequest request)
+    {
+        var user = await _userManager.FindByEmailAsync(request.Email);
+        if (user == null)
+        {
+            return Unauthorized(new { detail = "Invalid credentials." });
+        }
+
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            return StatusCode(423, new { detail = "Account locked due to multiple failed login attempts. Try again in 15 minutes." });
+        }
+
+        var validPassword = await _userManager.CheckPasswordAsync(user, request.Password);
+        if (!validPassword)
+        {
+            await _userManager.AccessFailedAsync(user);
+            return Unauthorized(new { detail = "Invalid credentials." });
+        }
+
+        await _userManager.ResetAccessFailedCountAsync(user);
+
+        return Ok(new
+        {
+            userId = user.Id,
+            email = user.Email,
+            firstName = user.FirstName,
+            lastName = user.LastName
+        });
     }
 }
